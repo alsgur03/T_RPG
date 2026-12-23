@@ -1,1 +1,135 @@
+name: Bootstrap T_RPG
 
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  scaffold:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create initial files
+        run: |
+          mkdir -p docs src/data src/engine .github/workflows
+
+          cat << 'EOF' > docs/rules.md
+          # T_RPG 규칙 메모
+          - 무설치 웹 · 2~4인 협동 턴제 RPG
+          - 복도로 연결된 n×n 방 탐험 → 일반 방 오토 파밍 / 보스 방 수동 전투
+          - 영구 파밍 + 런별 로그라이크 각인/유물
+          - 게스트 세션 서버 저장 + run_id 멱등성
+          EOF
+
+          cat << 'EOF' > package.json
+          {
+            "name": "t-rpg",
+            "private": true,
+            "version": "0.1.0",
+            "type": "module",
+            "scripts": {
+              "build": "vite build",
+              "test": "echo \"no tests yet\""
+            },
+            "devDependencies": {
+              "vite": "^6.0.0"
+            }
+          }
+          EOF
+
+          cat << 'EOF' > index.html
+          <!doctype html>
+          <html lang="ko">
+            <head>
+              <meta charset="UTF-8" />
+              <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+              <title>T_RPG</title>
+            </head>
+            <body>
+              <div id="app">로딩 중...</div>
+              <script type="module" src="/src/main.js"></script>
+            </body>
+          </html>
+          EOF
+
+          cat << 'EOF' > src/data/floor1.json
+          {
+            "floorNumber": 1,
+            "rooms": [
+              { "id": "start", "type": "start", "size": 3, "cleared": true },
+              { "id": "room_1", "type": "combat", "size": 3, "cleared": false },
+              { "id": "room_2", "type": "combat", "size": 4, "cleared": false },
+              { "id": "boss_1", "type": "boss", "size": 5, "cleared": false }
+            ],
+            "corridors": [
+              { "from": "start", "to": "room_1" },
+              { "from": "room_1", "to": "room_2" },
+              { "from": "room_2", "to": "boss_1" }
+            ]
+          }
+          EOF
+
+          cat << 'EOF' > src/engine/game.js
+          import floor1 from '../data/floor1.json';
+
+          export function createInitialState() {
+            return {
+              floor: floor1.floorNumber,
+              activeRoomId: 'start',
+              partyPos: { x: 1, y: 1 },
+              mode: 'manual',
+              rooms: floor1.rooms.map((r) => ({ ...r })),
+              corridors: floor1.corridors
+            };
+          }
+          EOF
+
+          cat << 'EOF' > src/main.js
+          import { createInitialState } from './engine/game.js';
+
+          const state = createInitialState();
+          const app = document.getElementById('app');
+
+          app.innerHTML = `
+            <h1>T_RPG</h1>
+            <p>현재 층: ${state.floor}층 / 현재 방: ${state.activeRoomId}</p>
+            <p>위치: (${state.partyPos.x}, ${state.partyPos.y}) / 모드: ${state.mode}</p>
+          `;
+          EOF
+
+          cat << 'EOF' > .github/workflows/deploy.yml
+          name: Deploy to GitHub Pages
+
+          on:
+            push:
+              branches: ["main"]
+
+          permissions:
+            contents: read
+            pages: write
+            id-token: write
+
+          jobs:
+            build-and-deploy:
+              runs-on: ubuntu-latest
+              steps:
+                - uses: actions/checkout@v4
+                - uses: actions/setup-node@v4
+                  with:
+                    node-version: 20
+                - run: npm install
+                - run: npm run build
+                - uses: actions/configure-pages@v5
+                - uses: actions/upload-pages-artifact@v3
+                  with:
+                    path: dist
+                - uses: actions/deploy-pages@v4
+          EOF
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -m "chore: bootstrap T_RPG project structure" || true
+          git push
